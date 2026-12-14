@@ -490,6 +490,7 @@ async def api_session(req: Request):
 
 
 COOKIE = "superbuy_token"
+TAILSCALE_NET = ipaddress.ip_network("100.64.0.0/10")
 LOGIN_PAGE = """<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Superbuy Zoeker</title><body style="font:16px system-ui;padding:24px">
 <p>Open eenmalig <code>/login?token=…</code> met het token uit de bridge-config.</p>"""
@@ -501,7 +502,9 @@ def remote_denied(req: Request) -> Response | None:
     if host in ("127.0.0.1", "::1"):
         return None
     try:
-        private = ipaddress.ip_address(host).is_private
+        ip = ipaddress.ip_address(host)
+        # 100.64/10 = Tailscale (CGNAT-range telt in Python niet als privé)
+        private = ip.is_private or ip in TAILSCALE_NET
     except ValueError:
         private = False
     if not REMOTE_TOKEN or not private:
