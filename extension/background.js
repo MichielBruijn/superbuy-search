@@ -50,21 +50,45 @@ function waitLoaded(tabId) {
   });
 }
 
+async function ask(tab, job) {
+  for (let i = 0; ; i++) {
+    try {
+      return await browser.tabs.sendMessage(tab.id, job);
+    } catch (e) {
+      // tab was al open vóór installatie van de extensie, of is nog aan het doorsturen: injecteren
+      if (i === 3) throw e;
+      await sleep(1500);
+      await browser.tabs.executeScript(tab.id, { file: "content.js" }).catch(() => {});
+    }
+  }
+}
+
+// Rate-limit (20231101) of verlopen sessie (10008): opnieuw inloggen via Google kent geen captcha
+// en Google keurt stil goed. In een eigen achtergrondtab, zodat jouw Superbuy-tab blijft staan.
+const NEEDS_LOGIN = /"state":(20231101|10008)[,}]/;
+let lastRelogin = 0;
+async function relogin() {
+  if (Date.now() - lastRelogin < 120000) return false; // hielp het niet, dan pauzeert de bridge
+  lastRelogin = Date.now();
+  const t = await browser.tabs.create({ url: "https://www.superbuy.com/connect/google", active: false });
+  for (let i = 0; i < 40; i++) {
+    await sleep(1000);
+    const { url } = await browser.tabs.get(t.id);
+    if (/^https:\/\/(www|m)\.superbuy\.com\//.test(url) && !/\/connect\/|\/login/.test(url)) {
+      await browser.tabs.remove(t.id);
+      return true;
+    }
+    if (i === 8) browser.tabs.update(t.id, { active: true }); // Google wil een klik (account kiezen)
+  }
+  return false; // tab blijft open om het inloggen af te maken
+}
+
 async function runJob(job) {
   let res;
   try {
     const tab = await getTab();
-    for (let i = 0; ; i++) {
-      try {
-        res = await browser.tabs.sendMessage(tab.id, job);
-        break;
-      } catch (e) {
-        // tab was al open vóór installatie van de extensie, of is nog aan het doorsturen: injecteren
-        if (i === 3) throw e;
-        await sleep(1500);
-        await browser.tabs.executeScript(tab.id, { file: "content.js" }).catch(() => {});
-      }
-    }
+    res = await ask(tab, job);
+    if (job.url.includes("/crawler") && NEEDS_LOGIN.test(res?.body || "") && await relogin()) res = await ask(tab, job);
     if (res && /text\/html/.test(res.contentType || "") && /cf_chl|Just a moment/.test(res.body || "")) {
       res = { id: job.id, ok: false, status: res.status, error: "Cloudflare-check: los hem op in de Superbuy-tab" };
       browser.tabs.update(tab.id, { active: true });

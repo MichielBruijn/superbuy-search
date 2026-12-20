@@ -106,8 +106,10 @@ claude mcp add -s user superbuy -- uv run --project /path/to/superbuy-search sup
 
 - **Rate limit:** Superbuy limits its search API per account. If you go over it you get
   "Request too often" and a captcha on the site. The bridge waits 4 to 7 seconds between searches
-  and backs off when it hits the limit. Claude does at most 8 searches per question. Solve the
-  captcha in Firefox if one appears.
+  and backs off when it hits the limit. Claude does at most 8 searches per question.
+  If your Superbuy account uses Google sign-in, the extension first signs you in again via Google in
+  a background tab (no captcha) and retries once; this also fixes an expired session. Otherwise,
+  solve the captcha in Firefox if one appears.
 - **Shipping restrictions:** Superbuy flags items as *Batteried Items*, *Sensitive Items* or
   *irregular shape*. Those can only go with selected carriers, which costs more. The flag depends on
   the category the seller picked, so the same product is often unflagged at another seller. It only

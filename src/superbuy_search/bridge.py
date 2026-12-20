@@ -194,7 +194,8 @@ async def _ext_fetch(job: dict, timeout: float, prefer: str | None) -> dict:
                 res = {**res, "ok": False, "rate_limited": True,
                        "error": f"Superbuy rate-limit (Request too often); pauze {int(cooldown['until'] - time.time())}s"}
             elif crawler and res.get("ok"):
-                cooldown["strikes"] = 0
+                # gelukt (bijv. na herinloggen door de extensie): pauze uit de capture vervalt
+                cooldown.update(strikes=0, until=0.0)
             if not res.get("ok"):
                 print(f"fetch via {wid} mislukt: {res.get('error') or res.get('status')}", flush=True)
             return res
