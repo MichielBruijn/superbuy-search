@@ -13,6 +13,9 @@ PLATFORMS = {
     "1688": ("productpage", {"platform": "alibaba", "platformThird": 9}),
     "xianyu": ("productpage", {"platform": "xy", "platformThird": 11}),
 }
+CONFIG_URL = "https://front.superbuy.com/tool/config/get-config"
+CONFIG_NAMES = {"TB": "tb", "ALIBABA": "1688", "XY": "xianyu"}  # namen in Superbuy's platformList
+CLOSED_MSG = "uitgezet door Superbuy"
 CJK = re.compile(r"[一-鿿]")
 FORM_CT = "application/x-www-form-urlencoded; charset=UTF-8"
 # Superbuy-verzendcategorie (riskInfo in de details) hangt aan de categorie die de verkoper koos:
@@ -47,6 +50,17 @@ def learn_risk(capture: dict):
         return
     if isinstance(g, dict) and (iid := item_id(url)):
         remember_risk(iid, detail_risk(g))
+
+
+def parse_closed(res: dict) -> set[str]:
+    """Extensie-antwoord op CONFIG_URL -> platforms waarvan Superbuy het zoeken heeft uitgezet."""
+    if not res.get("ok"):
+        raise SearchError(f"{res.get('error') or res.get('status')}")
+    try:
+        plats = json.loads(res["body"])["data"]["productSearchPlatform"]["platformList"]
+        return {CONFIG_NAMES[p["value"]] for p in plats if p["value"] in CONFIG_NAMES and p["isOpen"] == 0}
+    except (ValueError, KeyError, TypeError) as e:
+        raise SearchError(f"onverwachte Superbuy-config: {e!r}") from e
 
 
 def superbuy_link(goods_url: str) -> str:

@@ -26,8 +26,8 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Redire
 from starlette.routing import Route
 
 from . import DATA_DIR, HOST, PORT, REMOTE_TOKEN
-from .core import (PLATFORMS, SearchError, detail_data, detail_job, detail_risk, is_limited, learn_risk, parse_search,
-                   remember_risk, risk_cache, search_job)
+from .core import (CLOSED_MSG, CONFIG_URL, PLATFORMS, SearchError, detail_data, detail_job, detail_risk, is_limited,
+                   learn_risk, parse_closed, parse_search, remember_risk, risk_cache, search_job)
 
 STATIC = Path(__file__).parent / "static"
 SESSIONS = DATA_DIR / "sessions"
@@ -111,7 +111,24 @@ def pick_worker(prefer: str | None) -> str | None:
     return next((wid for wid in workers if connected(wid)), None)
 
 
+_closed = {"v": set(), "next": 0.0}
+
+
+async def closed_platforms() -> set[str]:
+    """Platforms die Superbuy zelf heeft uitgezet (zoeken geeft dan 'Success' met 0 resultaten)."""
+    if time.time() > _closed["next"] and pick_worker(None):
+        _closed["next"] = time.time() + 60  # bij een fout: oude stand houden, over een minuut opnieuw
+        try:
+            _closed["v"] = parse_closed(await ext_fetch({"url": CONFIG_URL, "headers": {"captchaSupport": "hcaptcha"}},
+                                                        timeout=15))
+            _closed["next"] = time.time() + 3600
+        except SearchError as e:
+            print(f"platformstatus ophalen mislukt: {e}", flush=True)
+    return _closed["v"]
+
+
 async def api_status(req: Request):
+    _closed["task"] = asyncio.create_task(closed_platforms())  # niet op wachten: status moet snel zijn
     me = req.headers.get("x-superbuy-worker") or worker_id(req)
     wid = pick_worker(me) or LOCAL
     w = worker(wid)
@@ -125,6 +142,7 @@ async def api_status(req: Request):
         "queued": sum(x["queue"].qsize() for x in workers.values()),
         "rate_limit_pause": max(0, int(cooldown["until"] - time.time())),
         "can_launch": bool(FIREFOX),
+        "closed_platforms": sorted(_closed["v"]),
     })
 
 
@@ -246,7 +264,11 @@ async def api_search(req: Request):
     """Direct zoeken vanaf de webpagina. Body: {keyword, platforms: [...], page?}."""
     q = await req.json()
     out = {}
+    closed = await closed_platforms()
     for platform in q.get("platforms") or ["1688"]:
+        if platform in closed:
+            out[platform] = {"error": CLOSED_MSG, "items": []}
+            continue
         try:
             res = await ext_fetch(search_job(q["keyword"], platform, int(q.get("page", 1))), prefer=worker_id(req))
             items, meta = parse_search(res, platform)
@@ -407,6 +429,9 @@ async def api_ask(req: Request):
     platforms = [p for p in q.get("platforms") or list(PLATFORMS) if p in PLATFORMS]
     if not platforms:
         return JSONResponse({"error": "geen geldig platform"}, status_code=400)
+    closed = await closed_platforms()
+    if not (platforms := [p for p in platforms if p not in closed]):
+        return JSONResponse({"error": f"Gekozen platform is {CLOSED_MSG}; vink een ander aan"}, status_code=400)
     aid = uuid.uuid4().hex[:12]
     asks[aid] = {"id": aid, "sid": sid, "wish": wish, "status": "wachtrij", "log": [], "started": time.time(),
                  "platforms": platforms, "worker": worker_id(req),

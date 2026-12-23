@@ -55,6 +55,8 @@ h1 { margin: 0 0 4px; font-size: 22px; }
 .empty { color: var(--muted); }
 form.q { max-width: 1280px; margin: 0 auto; padding: 14px 16px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 form.q input[type=text] { flex: 1 1 380px; min-width: 0; font: inherit; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); }
+form.q label.closed { opacity: .5; }
+form.q label.closed::after { content: "(uitgezet door Superbuy)"; }
 form.q label { font-size: 13px; color: var(--muted); display: flex; gap: 4px; align-items: center; }
 .btn { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
@@ -105,6 +107,10 @@ let filter = "alle";
 async function status() {
   try {
     const s = await api("/api/status");
+    document.querySelectorAll("input[name=p]").forEach((c) => {
+      c.disabled = (s.closed_platforms || []).includes(c.value);
+      c.parentElement.classList.toggle("closed", c.disabled);
+    });
     document.getElementById("status").innerHTML = `<span class="dot ${s.extension_connected ? "on" : ""}"></span>` +
       (s.extension_connected ? `Zoekt via Firefox ${s.worker_is_you ? "op dit apparaat" : "op " + s.worker} · ${s.superbuy_tabs} Superbuy-tab(s)`
         : (s.can_launch ? "Firefox niet open · start vanzelf bij zoeken" : "Firefox-extensie niet verbonden")) +
@@ -167,7 +173,8 @@ async function list() {
   ).join("") + `</div>` : `<p class="empty">Nog niks. Typ hierboven wat je zoekt.</p>`);
 }
 
-const checkedPlatforms = () => [...document.querySelectorAll("input[name=p]:checked")].map((c) => c.value);
+const ticked = (sel = "") => [...document.querySelectorAll(`input[name=p]:checked${sel}`)].map((c) => c.value);
+const checkedPlatforms = () => ticked(":enabled");
 
 // platformkeuze onthouden per browser
 try {
@@ -175,7 +182,7 @@ try {
   if (Array.isArray(saved)) document.querySelectorAll("input[name=p]").forEach((c) => (c.checked = saved.includes(c.value)));
 } catch {}
 document.querySelectorAll("input[name=p]").forEach((c) => c.addEventListener("change", () => {
-  try { localStorage.setItem("platforms", JSON.stringify(checkedPlatforms())); } catch {}
+  try { localStorage.setItem("platforms", JSON.stringify(ticked())); } catch {}
 }));
 
 async function ask(wish, refine) {

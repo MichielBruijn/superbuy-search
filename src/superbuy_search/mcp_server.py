@@ -7,8 +7,8 @@ import httpx
 from mcp.server import MCPServer
 
 from . import BRIDGE_URL, DATA_DIR
-from .core import (SearchError, detail_data, detail_job, detail_risk, format_detail, parse_search, remember_risk,
-                   risk_cache, search_job)
+from .core import (CLOSED_MSG, SearchError, detail_data, detail_job, detail_risk, format_detail, parse_search,
+                   remember_risk, risk_cache, search_job)
 
 HDR = {"x-superbuy-bridge": "1"}
 # gezet door de bridge bij "Vraag Claude": zoek via de Firefox van wie de vraag stelde
@@ -82,6 +82,11 @@ async def search(keyword: str, platform: str = "tb", page: int = 1,
     Geeft compacte regels: id | prijs € (¥) | verkopen | winkel | Chinese titel | Google-titel."""
     if ALLOWED and platform not in ALLOWED:
         return f"Platform {platform!r} staat uit; gebruik alleen: {', '.join(ALLOWED)}"
+    try:
+        if platform in (await _bridge("GET", "/api/status")).json().get("closed_platforms", []):
+            return f"Platform {platform!r} is {CLOSED_MSG}; gebruik een ander platform."
+    except httpx.ConnectError:
+        pass  # _sb_fetch meldt dit hieronder
     _load_items()
     try:
         items, meta = parse_search(await _sb_fetch(search_job(keyword, platform, page, extra)), platform)

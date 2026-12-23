@@ -119,6 +119,8 @@ claude mcp add -s user superbuy -- uv run --project /path/to/superbuy-search sup
   you open yourself on Superbuy.
 - **Taobao** search on Superbuy uses an affiliate index (ALIMAMA) with a lot of noise. **1688** and
   **Xianyu** use Superbuy's own search and give much more relevant results.
+- **Platforms switched off by Superbuy** (Xianyu since November 2026) are greyed out and skipped. The
+  bridge checks Superbuy's own site config every hour, so they come back by themselves.
 - *Vraag Claude* uses your Claude subscription. Set `SUPERBUY_CLAUDE_MODEL` (for example `sonnet`)
   in the service to pick a model.
 - Data (sessions, item cache, API captures) is stored in `~/.local/share/superbuy-search/`.
